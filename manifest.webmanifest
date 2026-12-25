@@ -1,0 +1,9 @@
+{
+  "name": "SK FLY ASH BRICKS",
+  "short_name": "SK Bricks",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#7b1e25",
+  "icons": []
+}
