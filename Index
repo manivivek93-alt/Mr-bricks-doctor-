@@ -1,0 +1,1903 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SK BRICKS — Business Management System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --navy-950: #0b1120;
+      --navy-900: #0f172a;
+      --navy-800: #1e293b;
+      --amber-500: #f59e0b;
+      --amber-600: #d97706;
+      --bg-app: #f1f5f9;
+      --card-bg: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      margin: 0;
+      overflow-x: hidden;
+    }
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #e2e8f0; }
+    ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    /* Print styling for Invoice & Daily Closing */
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: #fff !important;
+        padding: 20px !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print { display: none !important; }
+    }
+
+    /* Smooth tab fade */
+    .tab-pane { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Active nav styles */
+    .nav-btn.active {
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.18) 0%, rgba(245, 158, 11, 0.04) 100%);
+      color: #fbbf24;
+      border-left: 3px solid #f59e0b;
+    }
+    .bottom-nav-btn.active {
+      color: #d97706;
+      background-color: #fef3c7;
+    }
+    /* Role disabled states */
+    .role-readonly .write-action {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 no-print pointer-events-none"></div>
+
+  <!-- Custom Confirm Modal (no native confirm/alert) -->
+  <div id="confirm-modal" class="fixed inset-0 z-[9998] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-200">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Confirm Action</h3>
+      </div>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-6">Are you sure you want to proceed?</p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Cancel</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Invoice Print Modal -->
+  <div id="invoice-modal" class="fixed inset-0 z-[9990] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="flex items-center justify-between px-5 py-3.5 bg-slate-900 text-white no-print">
+        <h3 class="font-bold flex items-center gap-2"><i data-lucide="printer" class="w-4 h-4 text-amber-400"></i> Tax / Dispatch Invoice</h3>
+        <button onclick="closeInvoiceModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="invoice-modal-body" class="p-6 overflow-y-auto bg-white">
+        <!-- Populated dynamically -->
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-2 justify-end no-print">
+        <button id="invoice-wa-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2">
+          <i data-lucide="message-circle" class="w-4 h-4"></i> Share on WhatsApp
+        </button>
+        <button onclick="printInvoiceContent()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-2">
+          <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i> Print Bill
+        </button>
+        <button onclick="closeInvoiceModal()" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-200 hover:bg-slate-300 text-slate-800">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Print Area -->
+  <div id="print-area" class="hidden print:block"></div>
+
+  <!-- Desktop Sidebar -->
+  <aside class="hidden lg:flex lg:flex-col lg:w-64 bg-slate-900 text-slate-300 shrink-0 min-h-screen sticky top-0 h-screen border-r border-slate-800 no-print">
+    <!-- Brand -->
+    <div class="p-5 border-b border-slate-800 flex items-center gap-3">
+      <div class="w-11 h-11 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/20 font-extrabold text-xl shrink-0">
+        SK
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-white font-extrabold text-base tracking-wide truncate">SK BRICKS</h1>
+        <p class="text-[11px] text-amber-400 font-medium truncate">SK Fly Ash Bricks • ERP</p>
+      </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="flex-1 py-4 px-2 space-y-1 overflow-y-auto" id="desktop-nav">
+      <button data-tab="dashboard" class="nav-btn active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-800 hover:text-white transition">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+      </button>
+      <button data-tab="sales" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-800 hover:text-white transition">
+        <i data-lucide="receipt" class="w-4 h-4"></i> Billing & Dispatch
+      </button>
+      <button data-tab="stock" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-800 hover:text-white transition">
+        <i data-lucide="boxes" class="w-4 h-4"></i> Stock Management
+      </button>
+      <button data-tab="purchases" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-800 hover:text-white transition">
+        <i data-lucide="shopping-cart" class="w-4 h-4"></i> Purchases & Suppliers
+      </button>
+      <button data-tab="expenses" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-800 hover:text-white transition">
+        <i data-lucide="truck" class="w-4 h-4"></i> Expenses & Vehicles
+      </button>
+      <button data-tab="collections" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-800 hover:text-white transition">
+        <i data-lucide="wallet" class="w-4 h-4"></i> Collections & Customers
+      </button>
+      <button data-tab="reports" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-800 hover:text-white transition">
+        <i data-lucide="file-bar-chart" class="w-4 h-4"></i> Reports & Daily Closing
+      </button>
+      <button data-tab="masters" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-800 hover:text-white transition">
+        <i data-lucide="settings" class="w-4 h-4"></i> Masters & Backup
+      </button>
+    </nav>
+
+    <!-- Footer Status -->
+    <div class="p-4 border-t border-slate-800 text-xs text-slate-400">
+      <div class="flex items-center justify-between mb-1">
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Local Storage</span>
+        <span id="sidebar-role-badge" class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold uppercase text-[10px]">Admin</span>
+      </div>
+      <p class="text-[11px] text-slate-500">Auto-saved instantly offline.</p>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-6">
+    <!-- Top Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 lg:px-6 py-3 flex items-center justify-between gap-3 no-print shadow-sm">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="lg:hidden w-9 h-9 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center font-extrabold text-sm shrink-0">SK</div>
+        <div class="min-w-0">
+          <h2 id="page-title" class="text-base lg:text-xl font-bold text-slate-900 truncate">Dashboard</h2>
+          <p id="header-date" class="text-xs text-slate-500 hidden sm:block"></p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <!-- Role Switcher -->
+        <div class="flex items-center gap-1.5 bg-slate-100 rounded-xl px-2.5 py-1.5 border border-slate-200">
+          <i data-lucide="shield-check" class="w-4 h-4 text-slate-600 hidden sm:block"></i>
+          <select id="role-switcher" class="bg-transparent text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer">
+            <option value="Admin">Admin (Full)</option>
+            <option value="Staff">Staff (Entry)</option>
+            <option value="Viewer">Viewer (Read-Only)</option>
+          </select>
+        </div>
+        <!-- Quick Backup -->
+        <button onclick="exportBackupJSON()" title="Download JSON Backup" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+          <i data-lucide="download" class="w-3.5 h-3.5 text-amber-400"></i> Backup
+        </button>
+        <!-- Quick New Bill -->
+        <button onclick="switchTab('sales')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-bold shadow-sm transition write-action">
+          <i data-lucide="plus" class="w-4 h-4"></i> <span class="hidden sm:inline">New Bill</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Viewer Warning Banner -->
+    <div id="viewer-banner" class="hidden bg-amber-50 border-b border-amber-200 px-4 lg:px-6 py-2 text-xs font-medium text-amber-800 flex items-center gap-2 no-print">
+      <i data-lucide="eye" class="w-4 h-4"></i> You are in <strong>Viewer (Read-Only)</strong> mode. Switch to Admin or Staff in the top bar to add or edit records.
+    </div>
+
+    <!-- Main Container -->
+    <main class="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto space-y-6">
+
+      <!-- ==================== TAB 1: DASHBOARD ==================== -->
+      <section id="tab-dashboard" class="tab-pane space-y-6">
+        <!-- Sales KPIs -->
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-4 h-4 text-amber-500"></i> Sales Performance
+          </h3>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="kpi-sales-grid"></div>
+        </div>
+
+        <!-- Collections & P&L Snapshot -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+          <!-- Collections -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h3 class="text-sm font-bold text-slate-900 mb-4 flex items-center justify-between">
+              <span class="flex items-center gap-2"><i data-lucide="wallet" class="w-4 h-4 text-emerald-600"></i> Collections Breakdown</span>
+              <span class="text-[11px] font-medium text-slate-400">All Time</span>
+            </h3>
+            <div class="space-y-3" id="kpi-collections-list"></div>
+          </div>
+
+          <!-- Profit & Loss Snapshot -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 lg:col-span-2">
+            <h3 class="text-sm font-bold text-slate-900 mb-4 flex items-center justify-between">
+              <span class="flex items-center gap-2"><i data-lucide="pie-chart" class="w-4 h-4 text-amber-500"></i> Profit & Loss Snapshot</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">Unit-Independent Costing</span>
+            </h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4" id="kpi-pnl-grid"></div>
+            <div class="h-48 sm:h-56 relative">
+              <canvas id="dashboardChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerts & Compact Stock -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+          <!-- Alerts Panel -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center justify-between">
+              <span class="flex items-center gap-2"><i data-lucide="bell-ring" class="w-4 h-4 text-rose-500"></i> Action Alerts</span>
+              <span id="alerts-count-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">0</span>
+            </h3>
+            <div id="dashboard-alerts" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Compact Unit-Aware Stock Summary -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 lg:col-span-2">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="boxes" class="w-4 h-4 text-slate-700"></i> Live Stock Summary (Strict Unit Separation)
+              </h3>
+              <button onclick="switchTab('stock')" class="text-xs font-semibold text-amber-600 hover:underline">Manage →</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase tracking-wider">
+                    <th class="py-2 pr-3 font-semibold">Material</th>
+                    <th class="py-2 px-2 font-semibold">Unit</th>
+                    <th class="py-2 px-2 font-semibold text-right">Opening</th>
+                    <th class="py-2 px-2 font-semibold text-right">Inward</th>
+                    <th class="py-2 px-2 font-semibold text-right">Outward</th>
+                    <th class="py-2 px-2 font-semibold text-right">Damage</th>
+                    <th class="py-2 pl-2 font-semibold text-right">Closing</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboard-stock-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: BILLING & DISPATCH (SALES) ==================== -->
+      <section id="tab-sales" class="tab-pane hidden space-y-6">
+        <!-- New Bill Form -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <i data-lucide="file-plus-2" class="w-5 h-5 text-amber-500"></i> Create New Bill & Dispatch
+          </h3>
+          <form id="sale-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Bill Date *</label>
+              <input type="date" id="sale-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Name *</label>
+              <input type="text" id="sale-customer" required placeholder="e.g. Sri Murugan Traders" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Phone</label>
+              <input type="tel" id="sale-phone" placeholder="10-digit mobile" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Material * (Auto-fills Unit & Rate)</label>
+              <select id="sale-material" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Quantity (<span id="sale-unit-label" class="text-amber-600 font-bold">Unit</span>) *</label>
+              <input type="number" step="0.01" min="0.01" id="sale-qty" required placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+              <p id="sale-stock-hint" class="text-[11px] text-slate-500 mt-0.5"></p>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Sale Rate (₹ per <span id="sale-rate-unit">Unit</span>) *</label>
+              <input type="number" step="0.01" min="0" id="sale-rate" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Vehicle Number *</label>
+              <select id="sale-vehicle" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Driver / Trip Note</label>
+              <input type="text" id="sale-driver" placeholder="e.g. Raja / Trip 1" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Mode *</label>
+              <select id="sale-paymode" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+                <option value="Cash">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="Bank">Bank Transfer</option>
+                <option value="Credit">Credit (Pending)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Total Amount (₹)</label>
+              <input type="text" id="sale-total" readonly value="₹0.00" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Paid Now (₹)</label>
+              <input type="number" step="0.01" min="0" id="sale-paid" value="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Pending Balance (₹)</label>
+              <input type="text" id="sale-pending" readonly value="₹0.00" class="w-full rounded-xl border border-slate-200 bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700" />
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4 flex items-center justify-between pt-2 border-t border-slate-100">
+              <p class="text-xs text-slate-500">Saving automatically deducts quantity from the material's independent stock ledger.</p>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow-sm flex items-center gap-2 transition write-action">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i> Save Bill & Dispatch
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Sales Ledger Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h3 class="text-base font-bold text-slate-900">Sales & Dispatch Ledger</h3>
+            <input type="text" id="sales-search" placeholder="Search customer, material, vehicle..." class="w-full sm:w-64 rounded-xl border border-slate-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase tracking-wider bg-slate-50">
+                  <th class="py-2.5 px-3 rounded-l-lg">Bill # / Date</th>
+                  <th class="py-2.5 px-3">Customer</th>
+                  <th class="py-2.5 px-3">Material & Qty</th>
+                  <th class="py-2.5 px-3">Vehicle</th>
+                  <th class="py-2.5 px-3 text-right">Total</th>
+                  <th class="py-2.5 px-3 text-right">Paid</th>
+                  <th class="py-2.5 px-3 text-right">Pending</th>
+                  <th class="py-2.5 px-3 text-center rounded-r-lg">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="sales-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: STOCK MANAGEMENT ==================== -->
+      <section id="tab-stock" class="tab-pane hidden space-y-6">
+        <!-- Unit-wise Stock Ledger -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Independent Unit-Wise Stock Ledger</h3>
+              <p class="text-xs text-slate-500">Every material is tracked strictly in its own measurement unit (Nos, CFT, Ton, Load). No units are ever combined.</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase tracking-wider bg-slate-50">
+                  <th class="py-2.5 px-3">Material</th>
+                  <th class="py-2.5 px-3">Unit</th>
+                  <th class="py-2.5 px-3 text-right">Opening</th>
+                  <th class="py-2.5 px-3 text-right text-emerald-700">Inward (+)</th>
+                  <th class="py-2.5 px-3 text-right text-blue-700">Outward (−)</th>
+                  <th class="py-2.5 px-3 text-right text-rose-700">Damage (−)</th>
+                  <th class="py-2.5 px-3 text-right font-bold">Closing Stock</th>
+                  <th class="py-2.5 px-3 text-right">Stock Value (Cost)</th>
+                  <th class="py-2.5 px-3 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody id="stock-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Record Damage / Adjustment -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <i data-lucide="package-x" class="w-5 h-5 text-rose-500"></i> Record Damage / Breakage / Adjustment
+          </h3>
+          <form id="damage-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+              <input type="date" id="dmg-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Material *</label>
+              <select id="dmg-material" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Damage Qty (<span id="dmg-unit-label" class="text-amber-600 font-bold">Unit</span>) *</label>
+              <input type="number" step="0.01" min="0.01" id="dmg-qty" required placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Reason *</label>
+              <input type="text" id="dmg-reason" required placeholder="e.g. Transit breakage" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
+              <button type="submit" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm flex items-center gap-2 transition write-action">
+                <i data-lucide="minus-circle" class="w-4 h-4"></i> Log Damage Entry
+              </button>
+            </div>
+          </form>
+
+          <div class="mt-6 overflow-x-auto">
+            <h4 class="text-xs font-bold uppercase text-slate-500 mb-2">Damage / Adjustment History</h4>
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase">
+                  <th class="py-2 px-3">Date</th>
+                  <th class="py-2 px-3">Material</th>
+                  <th class="py-2 px-3 text-right">Qty</th>
+                  <th class="py-2 px-3">Reason</th>
+                  <th class="py-2 px-3 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="damage-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: PURCHASES & SUPPLIERS ==================== -->
+      <section id="tab-purchases" class="tab-pane hidden space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <i data-lucide="shopping-cart" class="w-5 h-5 text-amber-500"></i> Record Supplier Purchase Bill (Inward Stock)
+          </h3>
+          <form id="purchase-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+              <input type="date" id="pur-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Supplier Name *</label>
+              <input type="text" id="pur-supplier" required placeholder="e.g. Karur Stone Quarry" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Material *</label>
+              <select id="pur-material" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Inward Qty (<span id="pur-unit-label" class="text-amber-600 font-bold">Unit</span>) *</label>
+              <input type="number" step="0.01" min="0.01" id="pur-qty" required placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Purchase Rate (₹) *</label>
+              <input type="number" step="0.01" min="0" id="pur-rate" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Transport Charges (₹)</label>
+              <input type="number" step="0.01" min="0" id="pur-transport" value="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Total Bill (₹)</label>
+              <input type="text" id="pur-total" readonly value="₹0.00" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Paid Amount (₹)</label>
+              <input type="number" step="0.01" min="0" id="pur-paid" value="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4 flex items-center justify-between pt-2 border-t border-slate-100">
+              <p class="text-xs text-slate-500">Auto-adds inward quantity to stock upon saving.</p>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm flex items-center gap-2 transition write-action">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i> Save Purchase
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Supplier Outstanding Summary -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Supplier Outstanding Accounts</h3>
+            <div id="supplier-outstanding-list" class="space-y-2.5"></div>
+          </div>
+          <!-- Purchase Ledger -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 lg:col-span-2">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Purchase Bills Ledger</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase bg-slate-50">
+                    <th class="py-2 px-3">Date</th>
+                    <th class="py-2 px-3">Supplier</th>
+                    <th class="py-2 px-3">Material & Qty</th>
+                    <th class="py-2 px-3 text-right">Total (+Trans.)</th>
+                    <th class="py-2 px-3 text-right">Paid</th>
+                    <th class="py-2 px-3 text-right">Due</th>
+                    <th class="py-2 px-3 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="purchases-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: EXPENSES & VEHICLES ==================== -->
+      <section id="tab-expenses" class="tab-pane hidden space-y-6">
+        <!-- Vehicle Profit Tracker -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-1 flex items-center gap-2">
+            <i data-lucide="truck" class="w-5 h-5 text-amber-500"></i> Individual Vehicle Profit & Expense Tracker
+          </h3>
+          <p class="text-xs text-slate-500 mb-4">Tracks trips, gross sales revenue delivered, linked vehicle expenses (Diesel, Maintenance, Salary), and net vehicle profit.</p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase bg-slate-50">
+                  <th class="py-2.5 px-3">Vehicle Number</th>
+                  <th class="py-2.5 px-3">Type</th>
+                  <th class="py-2.5 px-3 text-center">Trips</th>
+                  <th class="py-2.5 px-3 text-right">Revenue (₹)</th>
+                  <th class="py-2.5 px-3 text-right">Expenses (₹)</th>
+                  <th class="py-2.5 px-3 text-right">Net Profit (₹)</th>
+                  <th class="py-2.5 px-3 text-center">Service Due</th>
+                </tr>
+              </thead>
+              <tbody id="vehicle-profit-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Log Expense Form -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-4">Log Operating Expense</h3>
+          <form id="expense-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+              <input type="date" id="exp-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Category *</label>
+              <select id="exp-category" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+                <option value="Diesel">Diesel</option>
+                <option value="Driver Salary">Driver Salary</option>
+                <option value="Labour">Labour</option>
+                <option value="Maintenance">Maintenance</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Vehicle (Optional)</label>
+              <select id="exp-vehicle" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Amount (₹) *</label>
+              <input type="number" step="0.01" min="0.01" id="exp-amount" required placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Description</label>
+              <input type="text" id="exp-desc" placeholder="e.g. 50L Diesel" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div class="sm:col-span-2 lg:col-span-5 flex justify-end">
+              <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center gap-2 transition write-action">
+                <i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Save Expense
+              </button>
+            </div>
+          </form>
+
+          <div class="mt-6 overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase bg-slate-50">
+                  <th class="py-2 px-3">Date</th>
+                  <th class="py-2 px-3">Category</th>
+                  <th class="py-2 px-3">Vehicle</th>
+                  <th class="py-2 px-3">Description</th>
+                  <th class="py-2 px-3 text-right">Amount</th>
+                  <th class="py-2 px-3 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="expenses-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 6: COLLECTIONS & CUSTOMERS ==================== -->
+      <section id="tab-collections" class="tab-pane hidden space-y-6">
+        <!-- Record Receipt -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <i data-lucide="hand-coins" class="w-5 h-5 text-emerald-600"></i> Record Customer Payment Receipt
+          </h3>
+          <form id="collection-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Receipt Date *</label>
+              <input type="date" id="col-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Customer *</label>
+              <input type="text" id="col-customer" list="customer-datalist" required placeholder="Select or type" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+              <datalist id="customer-datalist"></datalist>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Mode *</label>
+              <select id="col-mode" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+                <option value="Cash">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="Bank">Bank Transfer</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Amount Received (₹) *</label>
+              <input type="number" step="0.01" min="0.01" id="col-amount" required placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Reference / Note</label>
+              <input type="text" id="col-note" placeholder="e.g. UPI Ref / Against Bill" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div class="sm:col-span-2 lg:col-span-5 flex justify-end">
+              <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center gap-2 transition write-action">
+                <i data-lucide="check" class="w-4 h-4"></i> Save Receipt
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Customer Balances -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Customer Outstanding Balances</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase bg-slate-50">
+                    <th class="py-2 px-3">Customer</th>
+                    <th class="py-2 px-3 text-right">Billed</th>
+                    <th class="py-2 px-3 text-right">Received</th>
+                    <th class="py-2 px-3 text-right">Balance Due</th>
+                  </tr>
+                </thead>
+                <tbody id="customer-balances-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Receipts History -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Payment Receipt History</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase bg-slate-50">
+                    <th class="py-2 px-3">Date</th>
+                    <th class="py-2 px-3">Customer</th>
+                    <th class="py-2 px-3">Mode</th>
+                    <th class="py-2 px-3 text-right">Amount</th>
+                    <th class="py-2 px-3 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="collections-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 7: REPORTS & DAILY CLOSING ==================== -->
+      <section id="tab-reports" class="tab-pane hidden space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Daily Closing Report</h3>
+              <p class="text-xs text-slate-500">Select any date to generate a complete day-end summary of sales, collections, expenses, and cash in hand.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="date" id="report-date" class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+              <button onclick="printDailyReport()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i> Print
+              </button>
+              <button onclick="exportDailyCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export CSV
+              </button>
+            </div>
+          </div>
+
+          <div id="daily-report-content" class="space-y-5">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 8: MASTERS & BACKUP ==================== -->
+      <section id="tab-masters" class="tab-pane hidden space-y-6">
+        <!-- Backup & Restore -->
+        <div class="bg-slate-900 text-white rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
+          <div>
+            <h3 class="text-base font-bold flex items-center gap-2"><i data-lucide="database" class="w-5 h-5 text-amber-400"></i> Data Backup, Restore & Demo Reset</h3>
+            <p class="text-xs text-slate-300 mt-1">All data is stored locally in your browser. Download regular JSON backups for safety.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="exportBackupJSON()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i> Backup JSON
+            </button>
+            <label class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer write-action">
+              <i data-lucide="upload" class="w-4 h-4 text-amber-400"></i> Restore JSON
+              <input type="file" id="restore-json-input" accept=".json" class="hidden" />
+            </label>
+            <button onclick="promptResetDemoData()" class="px-4 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 write-action">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Reset Demo
+            </button>
+          </div>
+        </div>
+
+        <!-- 6 Materials Master -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">6 Materials Master (Independent Units & Rates)</h3>
+              <p class="text-xs text-slate-500">Edit names, measurement units, default cost/sale rates, opening stock, and low-stock alert levels.</p>
+            </div>
+            <button onclick="saveMaterialsMaster()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm transition write-action">Save Materials</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase bg-slate-50">
+                  <th class="py-2 px-2">#</th>
+                  <th class="py-2 px-2">Material Name</th>
+                  <th class="py-2 px-2">Unit</th>
+                  <th class="py-2 px-2">Cost Rate (₹)</th>
+                  <th class="py-2 px-2">Sale Rate (₹)</th>
+                  <th class="py-2 px-2">Opening Stock</th>
+                  <th class="py-2 px-2">Low Alert</th>
+                </tr>
+              </thead>
+              <tbody id="master-materials-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 6 Vehicles Master -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">6 Vehicles Master</h3>
+              <p class="text-xs text-slate-500">Manage vehicle numbers, types, and service reminder due dates.</p>
+            </div>
+            <button onclick="saveVehiclesMaster()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm transition write-action">Save Vehicles</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase bg-slate-50">
+                  <th class="py-2 px-2">#</th>
+                  <th class="py-2 px-2">Vehicle Number</th>
+                  <th class="py-2 px-2">Vehicle Type</th>
+                  <th class="py-2 px-2">Service Due Date</th>
+                </tr>
+              </thead>
+              <tbody id="master-vehicles-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Audit Log -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-slate-600"></i> Audit History Log</h3>
+            <span class="text-xs text-slate-400">Latest 50 actions</span>
+          </div>
+          <div class="max-h-64 overflow-y-auto border border-slate-100 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px]">
+                <tr>
+                  <th class="py-2 px-3">Timestamp</th>
+                  <th class="py-2 px-3">Role</th>
+                  <th class="py-2 px-3">Action</th>
+                  <th class="py-2 px-3">Details</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 flex items-center justify-around px-1 py-1.5 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] no-print" id="mobile-nav">
+    <button data-tab="dashboard" class="bottom-nav-btn active flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[10px] font-semibold text-slate-500">
+      <i data-lucide="layout-dashboard" class="w-4 h-4 mb-0.5"></i> Home
+    </button>
+    <button data-tab="sales" class="bottom-nav-btn flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[10px] font-semibold text-slate-500">
+      <i data-lucide="receipt" class="w-4 h-4 mb-0.5"></i> Billing
+    </button>
+    <button data-tab="stock" class="bottom-nav-btn flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[10px] font-semibold text-slate-500">
+      <i data-lucide="boxes" class="w-4 h-4 mb-0.5"></i> Stock
+    </button>
+    <button data-tab="expenses" class="bottom-nav-btn flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[10px] font-semibold text-slate-500">
+      <i data-lucide="truck" class="w-4 h-4 mb-0.5"></i> Fleet
+    </button>
+    <button data-tab="masters" class="bottom-nav-btn flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[10px] font-semibold text-slate-500">
+      <i data-lucide="menu" class="w-4 h-4 mb-0.5"></i> More
+    </button>
+  </nav>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    const STORAGE_KEY = 'SK_BRICKS_ERP_V1';
+    let dashboardChart = null;
+    let currentRole = 'Admin';
+
+    // Helpers
+    const todayISO = () => new Date().toISOString().split('T')[0];
+    const yesterdayISO = () => {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      return d.toISOString().split('T')[0];
+    };
+    const daysAheadISO = (n) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return d.toISOString().split('T')[0];
+    };
+    const fmtINR = (num) => {
+      const n = Number(num) || 0;
+      return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+    const fmtNum = (num) => (Number(num) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const uid = (prefix = 'ID') => prefix + '-' + Date.now().toString(36).toUpperCase() + Math.floor(Math.random() * 90 + 10);
+
+    // Default Demo & Master Data
+    function getDefaultState() {
+      const t = todayISO();
+      const y = yesterdayISO();
+      return {
+        materials: [
+          { id: 'M1', name: 'Fly Ash Bricks', unit: 'Nos', costRate: 4.50, saleRate: 6.50, openingStock: 50000, lowAlert: 5000 },
+          { id: 'M2', name: 'M-Sand', unit: 'CFT', costRate: 38.00, saleRate: 48.00, openingStock: 1200, lowAlert: 200 },
+          { id: 'M3', name: 'P-Sand', unit: 'CFT', costRate: 46.00, saleRate: 58.00, openingStock: 800, lowAlert: 150 },
+          { id: 'M4', name: '20mm Aggregate', unit: 'Ton', costRate: 650.00, saleRate: 820.00, openingStock: 120, lowAlert: 20 },
+          { id: 'M5', name: '40mm Aggregate', unit: 'Ton', costRate: 600.00, saleRate: 760.00, openingStock: 100, lowAlert: 20 },
+          { id: 'M6', name: 'Red / Gravel Load', unit: 'Load', costRate: 2400.00, saleRate: 3200.00, openingStock: 25, lowAlert: 5 }
+        ],
+        vehicles: [
+          { id: 'V1', number: 'TN 45 AB 1001', type: 'Tipper 10-Wheeler', serviceDueDate: daysAheadISO(5) },
+          { id: 'V2', number: 'TN 45 AB 1002', type: 'Tipper 6-Wheeler', serviceDueDate: daysAheadISO(22) },
+          { id: 'V3', number: 'TN 45 AB 1003', type: 'Lorry 407', serviceDueDate: daysAheadISO(45) },
+          { id: 'V4', number: 'TN 45 AB 1004', type: 'Tractor Trailer', serviceDueDate: daysAheadISO(-2) },
+          { id: 'V5', number: 'TN 45 AB 1005', type: 'Tipper 6-Wheeler', serviceDueDate: daysAheadISO(30) },
+          { id: 'V6', number: 'TN 45 AB 1006', type: 'Pickup Truck', serviceDueDate: daysAheadISO(60) }
+        ],
+        sales: [
+          { id: 'BILL-1001', date: t, customer: 'Sri Murugan Builders', phone: '9842100001', materialId: 'M1', qty: 4000, rate: 6.50, total: 26000, vehicle: 'TN 45 AB 1001', driver: 'Raja', payMode: 'UPI', paid: 20000 },
+          { id: 'BILL-1002', date: t, customer: 'Kaveri Constructions', phone: '9842100002', materialId: 'M2', qty: 200, rate: 48.00, total: 9600, vehicle: 'TN 45 AB 1002', driver: 'Suresh', payMode: 'Cash', paid: 9600 },
+          { id: 'BILL-1003', date: y, customer: 'Velan Civil Works', phone: '9842100003', materialId: 'M4', qty: 18, rate: 820.00, total: 14760, vehicle: 'TN 45 AB 1001', driver: 'Raja', payMode: 'Credit', paid: 5000 }
+        ],
+        purchases: [
+          { id: 'PUR-101', date: y, supplier: 'Karur Blue Metals', materialId: 'M4', qty: 25, rate: 650, transport: 1800, total: 18050, paid: 12000 },
+          { id: 'PUR-102', date: t, supplier: 'Trichy Fly Ash Depot', materialId: 'M1', qty: 8000, rate: 4.50, transport: 1200, total: 37200, paid: 37200 }
+        ],
+        damages: [
+          { id: 'DMG-1', date: y, materialId: 'M1', qty: 120, reason: 'Unloading breakage' }
+        ],
+        expenses: [
+          { id: 'EXP-1', date: t, category: 'Diesel', vehicle: 'TN 45 AB 1001', desc: '45L Diesel - Highway Bunk', amount: 4200 },
+          { id: 'EXP-2', date: t, category: 'Labour', vehicle: '', desc: 'Loading & unloading wages', amount: 1800 },
+          { id: 'EXP-3', date: y, category: 'Maintenance', vehicle: 'TN 45 AB 1002', desc: 'Oil check & greasing', amount: 1450 }
+        ],
+        collections: [
+          { id: 'COL-1', date: t, customer: 'Velan Civil Works', mode: 'Bank', amount: 4000, note: 'NEFT part payment' }
+        ],
+        auditLog: [
+          { timestamp: new Date().toLocaleString('en-IN'), role: 'System', action: 'INIT', details: 'SK BRICKS ERP initialized with 6 materials & 6 vehicles.' }
+        ]
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {
+        console.error('Failed to load state:', e);
+      }
+      return getDefaultState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Storage quota exceeded or blocked.', 'error');
+      }
+    }
+
+    function logAudit(action, details) {
+      state.auditLog.unshift({
+        timestamp: new Date().toLocaleString('en-IN'),
+        role: currentRole,
+        action,
+        details
+      });
+      if (state.auditLog.length > 50) state.auditLog.pop();
+    }
+
+    // Toast notification
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'warning'
+        ? 'bg-amber-500 text-slate-950'
+        : 'bg-slate-900 text-white';
+      el.className = `px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2 pointer-events-auto transition-all duration-300 ${colors}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // Custom Confirm Modal
+    function showConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const cancelBtn = document.getElementById('confirm-cancel-btn');
+      const okBtn = document.getElementById('confirm-ok-btn');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        cancelBtn.onclick = null;
+        okBtn.onclick = null;
+      };
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => { cleanup(); onConfirm(); };
+    }
+
+    // Core Unit-Independent Stock Calculation
+    function getStockSummary() {
+      return state.materials.map((m) => {
+        const inward = state.purchases.filter(p => p.materialId === m.id).reduce((s, p) => s + Number(p.qty || 0), 0);
+        const outward = state.sales.filter(b => b.materialId === m.id).reduce((s, b) => s + Number(b.qty || 0), 0);
+        const damage = state.damages.filter(d => d.materialId === m.id).reduce((s, d) => s + Number(d.qty || 0), 0);
+        const closing = Number(m.openingStock || 0) + inward - outward - damage;
+        const stockValue = Math.max(0, closing) * Number(m.costRate || 0);
+        return { ...m, inward, outward, damage, closing, stockValue };
+      });
+    }
+
+    function getMaterialById(id) {
+      return state.materials.find(m => m.id === id) || { name: 'Unknown', unit: '', costRate: 0, saleRate: 0 };
+    }
+
+    // Customer balances (sales billed - initial paid on bills - subsequent collections)
+    function getCustomerBalances() {
+      const map = {};
+      state.sales.forEach(s => {
+        const key = s.customer.trim();
+        if (!map[key]) map[key] = { customer: key, billed: 0, paidOnBills: 0, receipts: 0 };
+        map[key].billed += Number(s.total || 0);
+        map[key].paidOnBills += Number(s.paid || 0);
+      });
+      state.collections.forEach(c => {
+        const key = c.customer.trim();
+        if (!map[key]) map[key] = { customer: key, billed: 0, paidOnBills: 0, receipts: 0 };
+        map[key].receipts += Number(c.amount || 0);
+      });
+      return Object.values(map).map(c => ({
+        ...c,
+        received: c.paidOnBills + c.receipts,
+        balance: Math.max(0, c.billed - (c.paidOnBills + c.receipts))
+      }));
+    }
+
+    // Navigation & Role Switching
+    const TAB_TITLES = {
+      dashboard: 'Dashboard',
+      sales: 'Billing & Dispatch',
+      stock: 'Stock Management',
+      purchases: 'Purchases & Suppliers',
+      expenses: 'Expenses & Vehicles',
+      collections: 'Collections & Customers',
+      reports: 'Reports & Daily Closing',
+      masters: 'Masters & Backup'
+    };
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabId}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('#desktop-nav .nav-btn, #mobile-nav .bottom-nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabId);
+      });
+      document.getElementById('page-title').textContent = TAB_TITLES[tabId] || 'SK BRICKS';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (tabId === 'dashboard') renderDashboard();
+      if (tabId === 'reports') renderDailyReport();
+    }
+
+    document.querySelectorAll('#desktop-nav .nav-btn, #mobile-nav .bottom-nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('role-switcher').addEventListener('change', (e) => {
+      currentRole = e.target.value;
+      document.getElementById('sidebar-role-badge').textContent = currentRole;
+      const isViewer = currentRole === 'Viewer';
+      document.body.classList.toggle('role-readonly', isViewer);
+      document.getElementById('viewer-banner').classList.toggle('hidden', !isViewer);
+      logAudit('ROLE_CHANGE', `Switched active role to ${currentRole}`);
+      saveState();
+      renderAuditLog();
+      showToast(`Role switched to ${currentRole}`, 'warning');
+    });
+
+    // Populate Dropdowns
+    function populateSelects() {
+      const matOpts = state.materials.map(m => `<option value="${m.id}">${m.name} (${m.unit})</option>`).join('');
+      ['sale-material', 'dmg-material', 'pur-material'].forEach(id => {
+        const el = document.getElementById(id);
+        const prev = el.value;
+        el.innerHTML = matOpts;
+        if (prev && state.materials.some(m => m.id === prev)) el.value = prev;
+      });
+
+      const vehOpts = state.vehicles.map(v => `<option value="${v.number}">${v.number} — ${v.type}</option>`).join('');
+      document.getElementById('sale-vehicle').innerHTML = vehOpts;
+      document.getElementById('exp-vehicle').innerHTML = `<option value="">— General / No Vehicle —</option>` + vehOpts;
+
+      const customers = [...new Set(state.sales.map(s => s.customer.trim()))];
+      document.getElementById('customer-datalist').innerHTML = customers.map(c => `<option value="${c}">`).join('');
+
+      syncSaleMaterialFields();
+      syncPurMaterialFields();
+      syncDmgMaterialFields();
+    }
+
+    function syncSaleMaterialFields() {
+      const m = getMaterialById(document.getElementById('sale-material').value);
+      const stock = getStockSummary().find(s => s.id === m.id);
+      document.getElementById('sale-unit-label').textContent = m.unit;
+      document.getElementById('sale-rate-unit').textContent = m.unit;
+      document.getElementById('sale-rate').value = m.saleRate;
+      document.getElementById('sale-stock-hint').textContent = stock ? `Available: ${fmtNum(stock.closing)} ${m.unit}` : '';
+      calcSaleTotals();
+    }
+
+    function syncPurMaterialFields() {
+      const m = getMaterialById(document.getElementById('pur-material').value);
+      document.getElementById('pur-unit-label').textContent = m.unit;
+      document.getElementById('pur-rate').value = m.costRate;
+      calcPurTotals();
+    }
+
+    function syncDmgMaterialFields() {
+      const m = getMaterialById(document.getElementById('dmg-material').value);
+      document.getElementById('dmg-unit-label').textContent = m.unit;
+    }
+
+    function calcSaleTotals() {
+      const qty = Number(document.getElementById('sale-qty').value) || 0;
+      const rate = Number(document.getElementById('sale-rate').value) || 0;
+      const total = qty * rate;
+      const payMode = document.getElementById('sale-paymode').value;
+      const paidEl = document.getElementById('sale-paid');
+      if (payMode === 'Credit') {
+        paidEl.value = paidEl.value || 0;
+      }
+      const paid = Math.min(total, Number(paidEl.value) || 0);
+      document.getElementById('sale-total').value = fmtINR(total);
+      document.getElementById('sale-pending').value = fmtINR(Math.max(0, total - paid));
+    }
+
+    function calcPurTotals() {
+      const qty = Number(document.getElementById('pur-qty').value) || 0;
+      const rate = Number(document.getElementById('pur-rate').value) || 0;
+      const trans = Number(document.getElementById('pur-transport').value) || 0;
+      document.getElementById('pur-total').value = fmtINR(qty * rate + trans);
+    }
+
+    document.getElementById('sale-material').addEventListener('change', syncSaleMaterialFields);
+    ['sale-qty', 'sale-rate', 'sale-paid', 'sale-paymode'].forEach(id => {
+      document.getElementById(id).addEventListener('input', calcSaleTotals);
+    });
+    document.getElementById('pur-material').addEventListener('change', syncPurMaterialFields);
+    ['pur-qty', 'pur-rate', 'pur-transport'].forEach(id => {
+      document.getElementById(id).addEventListener('input', calcPurTotals);
+    });
+    document.getElementById('dmg-material').addEventListener('change', syncDmgMaterialFields);
+
+    // ==================== RENDER FUNCTIONS ====================
+    function renderAll() {
+      populateSelects();
+      renderDashboard();
+      renderSalesTable();
+      renderStockTable();
+      renderDamagesTable();
+      renderPurchasesTable();
+      renderExpensesAndVehicles();
+      renderCollections();
+      renderDailyReport();
+      renderMasters();
+      renderAuditLog();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderDashboard() {
+      const t = todayISO();
+      const y = yesterdayISO();
+      const monthPrefix = t.slice(0, 7);
+
+      const salesToday = state.sales.filter(s => s.date === t).reduce((a, b) => a + Number(b.total), 0);
+      const salesYesterday = state.sales.filter(s => s.date === y).reduce((a, b) => a + Number(b.total), 0);
+      const salesMonth = state.sales.filter(s => s.date.startsWith(monthPrefix)).reduce((a, b) => a + Number(b.total), 0);
+      const totalRevenue = state.sales.reduce((a, b) => a + Number(b.total), 0);
+
+      const balances = getCustomerBalances();
+      const outstandingSales = balances.reduce((a, b) => a + b.balance, 0);
+
+      document.getElementById('kpi-sales-grid').innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Today's Sales</p>
+          <p class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">${fmtINR(salesToday)}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Yesterday</p>
+          <p class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">${fmtINR(salesYesterday)}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">This Month</p>
+          <p class="text-lg sm:text-xl font-extrabold text-amber-600 mt-1">${fmtINR(salesMonth)}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-rose-200 bg-rose-50/40 p-4 shadow-sm">
+          <p class="text-[11px] font-semibold uppercase text-rose-600">Outstanding Due</p>
+          <p class="text-lg sm:text-xl font-extrabold text-rose-700 mt-1">${fmtINR(outstandingSales)}</p>
+        </div>
+      `;
+
+      // Collections breakdown
+      const colModes = { Cash: 0, UPI: 0, Bank: 0 };
+      state.sales.forEach(s => {
+        if (colModes[s.payMode] !== undefined) colModes[s.payMode] += Number(s.paid || 0);
+      });
+      state.collections.forEach(c => {
+        if (colModes[c.mode] !== undefined) colModes[c.mode] += Number(c.amount || 0);
+      });
+
+      document.getElementById('kpi-collections-list').innerHTML = `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-100">
+          <span class="text-xs font-semibold text-emerald-800">Cash Collected</span>
+          <span class="text-sm font-bold text-emerald-900">${fmtINR(colModes.Cash)}</span>
+        </div>
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-blue-50 border border-blue-100">
+          <span class="text-xs font-semibold text-blue-800">UPI Payments</span>
+          <span class="text-sm font-bold text-blue-900">${fmtINR(colModes.UPI)}</span>
+        </div>
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-indigo-50 border border-indigo-100">
+          <span class="text-xs font-semibold text-indigo-800">Bank Transfer</span>
+          <span class="text-sm font-bold text-indigo-900">${fmtINR(colModes.Bank)}</span>
+        </div>
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-rose-50 border border-rose-100">
+          <span class="text-xs font-semibold text-rose-800">Pending Receivables</span>
+          <span class="text-sm font-bold text-rose-700">${fmtINR(outstandingSales)}</span>
+        </div>
+      `;
+
+      // P&L Snapshot (unit-independent material cost calculation)
+      const materialCost = state.sales.reduce((sum, s) => {
+        const m = getMaterialById(s.materialId);
+        return sum + (Number(s.qty || 0) * Number(m.costRate || 0));
+      }, 0);
+      const opExpenses = state.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const netProfit = totalRevenue - materialCost - opExpenses;
+
+      document.getElementById('kpi-pnl-grid').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <p class="text-[10px] font-semibold uppercase text-slate-500">Revenue</p>
+          <p class="text-sm font-bold text-slate-900">${fmtINR(totalRevenue)}</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <p class="text-[10px] font-semibold uppercase text-slate-500">Material Cost</p>
+          <p class="text-sm font-bold text-slate-700">${fmtINR(materialCost)}</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <p class="text-[10px] font-semibold uppercase text-slate-500">Op. Expenses</p>
+          <p class="text-sm font-bold text-rose-600">${fmtINR(opExpenses)}</p>
+        </div>
+        <div class="p-3 rounded-xl ${netProfit >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'} border">
+          <p class="text-[10px] font-semibold uppercase ${netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}">Actual Net Profit</p>
+          <p class="text-sm font-extrabold ${netProfit >= 0 ? 'text-emerald-800' : 'text-rose-800'}">${fmtINR(netProfit)}</p>
+        </div>
+      `;
+
+      // Chart.js Sales vs Expenses
+      const ctx = document.getElementById('dashboardChart').getContext('2d');
+      if (dashboardChart) dashboardChart.destroy();
+      dashboardChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Revenue', 'Material Cost', 'Op. Expenses', 'Net Profit'],
+          datasets: [{
+            label: 'Amount (₹)',
+            data: [totalRevenue, materialCost, opExpenses, netProfit],
+            backgroundColor: ['#0f172a', '#64748b', '#e11d48', netProfit >= 0 ? '#10b981' : '#be123c'],
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { callback: v => '₹' + (v >= 1000 ? (v / 1000) + 'k' : v) } }
+          }
+        }
+      });
+
+      // Alerts
+      const stock = getStockSummary();
+      const alerts = [];
+      stock.forEach(s => {
+        if (s.closing <= s.lowAlert) {
+          alerts.push({ type: 'stock', title: `Low Stock: ${s.name}`, desc: `Only ${fmtNum(s.closing)} ${s.unit} left (Alert ≤ ${s.lowAlert} ${s.unit})` });
+        }
+      });
+      balances.filter(b => b.balance > 0).forEach(b => {
+        alerts.push({ type: 'due', title: `Overdue: ${b.customer}`, desc: `Pending balance ${fmtINR(b.balance)}` });
+      });
+      const soonDate = daysAheadISO(7);
+      state.vehicles.forEach(v => {
+        if (v.serviceDueDate && v.serviceDueDate <= soonDate) {
+          const overdue = v.serviceDueDate < t;
+          alerts.push({ type: 'vehicle', title: `Service ${overdue ? 'Overdue' : 'Due Soon'}: ${v.number}`, desc: `Due date: ${v.serviceDueDate}` });
+        }
+      });
+
+      document.getElementById('alerts-count-badge').textContent = alerts.length;
+      document.getElementById('dashboard-alerts').innerHTML = alerts.length
+        ? alerts.map(a => `
+            <div class="p-2.5 rounded-xl border ${a.type === 'stock' ? 'bg-amber-50 border-amber-200' : a.type === 'due' ? 'bg-rose-50 border-rose-200' : 'bg-blue-50 border-blue-200'}">
+              <p class="text-xs font-bold text-slate-900">${a.title}</p>
+              <p class="text-[11px] text-slate-600">${a.desc}</p>
+            </div>
+          `).join('')
+        : `<p class="text-xs text-slate-400 py-6 text-center">All clear! No pending alerts.</p>`;
+
+      // Compact Stock Summary
+      document.getElementById('dashboard-stock-tbody').innerHTML = stock.map(s => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 pr-3 font-semibold text-slate-900">${s.name}</td>
+          <td class="py-2 px-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-bold">${s.unit}</span></td>
+          <td class="py-2 px-2 text-right text-slate-600">${fmtNum(s.openingStock)}</td>
+          <td class="py-2 px-2 text-right text-emerald-700">+${fmtNum(s.inward)}</td>
+          <td class="py-2 px-2 text-right text-blue-700">-${fmtNum(s.outward)}</td>
+          <td class="py-2 px-2 text-right text-rose-600">-${fmtNum(s.damage)}</td>
+          <td class="py-2 pl-2 text-right font-extrabold ${s.closing <= s.lowAlert ? 'text-rose-600' : 'text-slate-900'}">${fmtNum(s.closing)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Sales Table & Actions
+    function renderSalesTable() {
+      const q = (document.getElementById('sales-search').value || '').toLowerCase();
+      const rows = state.sales
+        .filter(s => {
+          const m = getMaterialById(s.materialId);
+          return (s.customer + ' ' + s.id + ' ' + s.vehicle + ' ' + m.name).toLowerCase().includes(q);
+        })
+        .map(s => {
+          const m = getMaterialById(s.materialId);
+          const pending = Math.max(0, Number(s.total) - Number(s.paid));
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-3"><div class="font-bold text-slate-900">${s.id}</div><div class="text-[11px] text-slate-500">${s.date}</div></td>
+              <td class="py-2.5 px-3"><div class="font-semibold text-slate-800">${s.customer}</div><div class="text-[11px] text-slate-400">${s.phone || ''}</div></td>
+              <td class="py-2.5 px-3"><div class="font-medium">${m.name}</div><div class="text-[11px] text-amber-700 font-semibold">${fmtNum(s.qty)} ${m.unit} @ ${fmtINR(s.rate)}</div></td>
+              <td class="py-2.5 px-3"><div class="font-medium text-slate-700">${s.vehicle}</div><div class="text-[11px] text-slate-400">${s.driver || ''}</div></td>
+              <td class="py-2.5 px-3 text-right font-bold text-slate-900">${fmtINR(s.total)}</td>
+              <td class="py-2.5 px-3 text-right text-emerald-700 font-semibold">${fmtINR(s.paid)}<div class="text-[10px] text-slate-400">${s.payMode}</div></td>
+              <td class="py-2.5 px-3 text-right font-bold ${pending > 0 ? 'text-rose-600' : 'text-slate-400'}">${fmtINR(pending)}</td>
+              <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                <button onclick="openInvoice('${s.id}')" title="Print / Invoice" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"><i data-lucide="printer" class="w-3.5 h-3.5"></i></button>
+                <button onclick="shareWhatsApp('${s.id}')" title="Share WhatsApp" class="p-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-700"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i></button>
+                <button onclick="deleteSale('${s.id}')" title="Delete" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 write-action"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+              </td>
+            </tr>`;
+        }).join('');
+      document.getElementById('sales-tbody').innerHTML = rows || `<tr><td colspan="8" class="text-center py-6 text-slate-400 text-xs">No sales records found.</td></tr>`;
+      if (window.lucide) lucide.createIcons();
+    }
+    document.getElementById('sales-search').addEventListener('input', renderSalesTable);
+
+    document.getElementById('sale-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const matId = document.getElementById('sale-material').value;
+      const qty = Number(document.getElementById('sale-qty').value);
+      const rate = Number(document.getElementById('sale-rate').value);
+      const total = qty * rate;
+      const paid = Math.min(total, Number(document.getElementById('sale-paid').value) || 0);
+      const bill = {
+        id: 'BILL-' + Math.floor(1000 + Math.random() * 9000),
+        date: document.getElementById('sale-date').value,
+        customer: document.getElementById('sale-customer').value.trim(),
+        phone: document.getElementById('sale-phone').value.trim(),
+        materialId: matId,
+        qty,
+        rate,
+        total,
+        vehicle: document.getElementById('sale-vehicle').value,
+        driver: document.getElementById('sale-driver').value.trim(),
+        payMode: document.getElementById('sale-paymode').value,
+        paid
+      };
+      state.sales.unshift(bill);
+      logAudit('ADD_SALE', `${bill.id} • ${bill.customer} • ${qty} ${getMaterialById(matId).unit} (${fmtINR(total)})`);
+      saveState();
+      e.target.reset();
+      document.getElementById('sale-date').value = todayISO();
+      renderAll();
+      showToast(`Bill ${bill.id} saved & stock deducted.`);
+    });
+
+    function deleteSale(id) {
+      showConfirm('Delete Bill?', `Remove bill ${id}? Its quantity will be restored to stock.`, () => {
+        state.sales = state.sales.filter(s => s.id !== id);
+        logAudit('DELETE_SALE', `Deleted ${id}`);
+        saveState();
+        renderAll();
+        showToast(`Bill ${id} deleted.`);
+      });
+    }
+
+    function openInvoice(id) {
+      const s = state.sales.find(b => b.id === id);
+      if (!s) return;
+      const m = getMaterialById(s.materialId);
+      const pending = Math.max(0, Number(s.total) - Number(s.paid));
+      const html = `
+        <div class="border border-slate-200 rounded-xl p-6 text-slate-800">
+          <div class="flex justify-between items-start border-b border-slate-200 pb-4 mb-4">
+            <div>
+              <h2 class="text-2xl font-extrabold text-slate-900">SK BRICKS</h2>
+              <p class="text-xs text-slate-500">SK Fly Ash Bricks & Building Materials</p>
+              <p class="text-xs text-slate-500">Dispatch & Supply Invoice</p>
+            </div>
+            <div class="text-right text-xs">
+              <p class="font-bold text-sm text-slate-900">${s.id}</p>
+              <p>Date: <strong>${s.date}</strong></p>
+              <p>Vehicle: <strong>${s.vehicle}</strong></p>
+            </div>
+          </div>
+          <div class="mb-5 text-xs">
+            <p class="text-slate-500 uppercase font-semibold">Bill To:</p>
+            <p class="text-sm font-bold text-slate-900">${s.customer}</p>
+            ${s.phone ? `<p>Phone: ${s.phone}</p>` : ''}
+            ${s.driver ? `<p>Driver / Trip: ${s.driver}</p>` : ''}
+          </div>
+          <table class="w-full text-xs sm:text-sm border-collapse mb-5">
+            <thead>
+              <tr class="bg-slate-100 border-y border-slate-200 text-slate-600 uppercase text-[11px]">
+                <th class="py-2 px-3 text-left">Material</th>
+                <th class="py-2 px-3 text-right">Qty</th>
+                <th class="py-2 px-3 text-center">Unit</th>
+                <th class="py-2 px-3 text-right">Rate</th>
+                <th class="py-2 px-3 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="border-b border-slate-100">
+                <td class="py-3 px-3 font-semibold">${m.name}</td>
+                <td class="py-3 px-3 text-right">${fmtNum(s.qty)}</td>
+                <td class="py-3 px-3 text-center">${m.unit}</td>
+                <td class="py-3 px-3 text-right">${fmtINR(s.rate)}</td>
+                <td class="py-3 px-3 text-right font-bold">${fmtINR(s.total)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="flex justify-end">
+            <div class="w-60 space-y-1.5 text-xs sm:text-sm">
+              <div class="flex justify-between"><span>Total Amount:</span><span class="font-bold">${fmtINR(s.total)}</span></div>
+              <div class="flex justify-between text-emerald-700"><span>Paid (${s.payMode}):</span><span class="font-semibold">${fmtINR(s.paid)}</span></div>
+              <div class="flex justify-between border-t border-slate-200 pt-1.5 text-rose-700 font-extrabold"><span>Balance Due:</span><span>${fmtINR(pending)}</span></div>
+            </div>
+          </div>
+          <div class="mt-8 pt-4 border-t border-slate-100 text-[11px] text-slate-400 flex justify-between">
+            <span>Thank you for your business!</span>
+            <span>Authorized Signatory — SK BRICKS</span>
+          </div>
+        </div>
+      `;
+      document.getElementById('invoice-modal-body').innerHTML = html;
+      document.getElementById('invoice-wa-btn').onclick = () => shareWhatsApp(id);
+      const modal = document.getElementById('invoice-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeInvoiceModal() {
+      const modal = document.getElementById('invoice-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function printInvoiceContent() {
+      const area = document.getElementById('print-area');
+      area.innerHTML = document.getElementById('invoice-modal-body').innerHTML;
+      window.print();
+    }
+
+    function shareWhatsApp(id) {
+      const s = state.sales.find(b => b.id === id);
+      if (!s) return;
+      const m = getMaterialById(s.materialId);
+      const pending = Math.max(0, Number(s.total) - Number(s.paid));
+      const text = `*SK BRICKS — Dispatch Bill*\nBill No: ${s.id}\nDate: ${s.date}\nCustomer: ${s.customer}\nMaterial: ${m.name}\nQty: ${fmtNum(s.qty)} ${m.unit} @ ${fmtINR(s.rate)}\nVehicle: ${s.vehicle}\n*Total: ${fmtINR(s.total)}*\nPaid (${s.payMode}): ${fmtINR(s.paid)}\nBalance Due: ${fmtINR(pending)}\n\nThank you for your business!`;
+      const phone = s.phone ? '91' + s.phone.replace(/\D/g, '').slice(-10) : '';
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+    }
+
+    // Stock & Damages
+    function renderStockTable() {
+      const stock = getStockSummary();
+      document.getElementById('stock-tbody').innerHTML = stock.map(s => {
+        const low = s.closing <= s.lowAlert;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-bold text-slate-900">${s.name}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-bold">${s.unit}</span></td>
+            <td class="py-2.5 px-3 text-right">${fmtNum(s.openingStock)}</td>
+            <td class="py-2.5 px-3 text-right text-emerald-700 font-semibold">+${fmtNum(s.inward)}</td>
+            <td class="py-2.5 px-3 text-right text-blue-700 font-semibold">-${fmtNum(s.outward)}</td>
+            <td class="py-2.5 px-3 text-right text-rose-600 font-semibold">-${fmtNum(s.damage)}</td>
+            <td class="py-2.5 px-3 text-right font-extrabold text-slate-900">${fmtNum(s.closing)} ${s.unit}</td>
+            <td class="py-2.5 px-3 text-right text-slate-600">${fmtINR(s.stockValue)}</td>
+            <td class="py-2.5 px-3 text-center">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${low ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${low ? 'LOW STOCK' : 'HEALTHY'}</span>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function renderDamagesTable() {
+      document.getElementById('damage-tbody').innerHTML = state.damages.map(d => {
+        const m = getMaterialById(d.materialId);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3">${d.date}</td>
+            <td class="py-2 px-3 font-semibold">${m.name}</td>
+            <td class="py-2 px-3 text-right text-rose-600 font-bold">-${fmtNum(d.qty)} ${m.unit}</td>
+            <td class="py-2 px-3 text-slate-600">${d.reason}</td>
+            <td class="py-2 px-3 text-center">
+              <button onclick="deleteDamage('${d.id}')" class="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 write-action"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </td>
+          </tr>`;
+      }).join('') || `<tr><td colspan="5" class="text-center py-4 text-slate-400 text-xs">No damage entries logged.</td></tr>`;
+    }
+
+    document.getElementById('damage-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const matId = document.getElementById('dmg-material').value;
+      const qty = Number(document.getElementById('dmg-qty').value);
+      const entry = {
+        id: uid('DMG'),
+        date: document.getElementById('dmg-date').value,
+        materialId: matId,
+        qty,
+        reason: document.getElementById('dmg-reason').value.trim()
+      };
+      state.damages.unshift(entry);
+      logAudit('ADD_DAMAGE', `${getMaterialById(matId).name} -${qty} ${getMaterialById(matId).unit}`);
+      saveState();
+      e.target.reset();
+      document.getElementById('dmg-date').value = todayISO();
+      renderAll();
+      showToast('Damage entry logged.');
+    });
+
+    function deleteDamage(id) {
+      state.damages = state.damages.filter(d => d.id !== id);
+      logAudit('DELETE_DAMAGE', `Removed damage entry ${id}`);
+      saveState();
+      renderAll();
+      showToast('Damage entry removed.');
+    }
+
+    // Purchases
+    function renderPurchasesTable() {
+      const supMap = {};
+      state.purchases.forEach(p => {
+        const k = p.supplier.trim();
+        if (!supMap[k]) supMap[k] = { supplier: k, total: 0, paid: 0 };
+        supMap[k].total += Number(p.total || 0);
+        supMap[k].paid += Number(p.paid || 0);
+      });
+      document.getElementById('supplier-outstanding-list').innerHTML = Object.values(supMap).map(s => {
+        const due = Math.max(0, s.total - s.paid);
+        return `
+          <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold text-slate-900">${s.supplier}</p>
+              <p class="text-[11px] text-slate-500">Billed: ${fmtINR(s.total)} • Paid: ${fmtINR(s.paid)}</p>
+            </div>
+            <span class="text-xs font-extrabold ${due > 0 ? 'text-rose-600' : 'text-emerald-600'}">${due > 0 ? fmtINR(due) : 'Settled'}</span>
+          </div>`;
+      }).join('') || `<p class="text-xs text-slate-400">No supplier accounts yet.</p>`;
+
+      document.getElementById('purchases-tbody').innerHTML = state.purchases.map(p => {
+        const m = getMaterialById(p.materialId);
+        const due = Math.max(0, Number(p.total) - Number(p.paid));
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3">${p.date}</td>
+            <td class="py-2 px-3 font-semibold">${p.supplier}</td>
+            <td class="py-2 px-3">${m.name}<div class="text-[11px] text-emerald-700 font-semibold">+${fmtNum(p.qty)} ${m.unit}</div></td>
+            <td class="py-2 px-3 text-right font-bold">${fmtINR(p.total)}</td>
+            <td class="py-2 px-3 text-right text-emerald-700">${fmtINR(p.paid)}</td>
+            <td class="py-2 px-3 text-right font-bold ${due > 0 ? 'text-rose-600' : 'text-slate-400'}">${fmtINR(due)}</td>
+            <td class="py-2 px-3 text-center">
+              <button onclick="deletePurchase('${p.id}')" class="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 write-action"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </td>
+          </tr>`;
+      }).join('') || `<tr><td colspan="7" class="text-center py-4 text-slate-400 text-xs">No purchases recorded.</td></tr>`;
+    }
+
+    document.getElementById('purchase-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const matId = document.getElementById('pur-material').value;
+      const qty = Number(document.getElementById('pur-qty').value);
+      const rate = Number(document.getElementById('pur-rate').value);
+      const transport = Number(document.getElementById('pur-transport').value) || 0;
+      const total = qty * rate + transport;
+      const paid = Math.min(total, Number(document.getElementById('pur-paid').value) || 0);
+      const p = {
+        id: uid('PUR'),
+        date: document.getElementById('pur-date').value,
+        supplier: document.getElementById('pur-supplier').value.trim(),
+        materialId: matId,
+        qty,
+        rate,
+        transport,
+        total,
+        paid
+      };
+      state.purchases.unshift(p);
+      logAudit('ADD_PURCHASE', `${p.supplier} • +${qty} ${getMaterialById(matId).unit}`);
+      saveState();
+      e.target.reset();
+      document.getElementById('pur-date').value = todayISO();
+      renderAll();
+      showToast('Purchase saved & added to stock.');
+    });
+
+    function deletePurchase(id) {
+      showConfirm('Delete Purchase?', 'Remove this purchase bill? Inward stock will be reversed.', () => {
+        state.purchases = state.purchases.filter(p => p.id !== id);
+        logAudit('DELETE_PURCHASE', `Deleted ${id}`);
+        saveState();
+        renderAll();
+        showToast('Purchase deleted.');
+      });
+    }
+
+    // Expenses & Vehicles
+    function renderExpensesAndVehicles() {
+      const t = todayISO();
+      document.getElementById('vehicle-profit-tbody').innerHTML = state.vehicles.map(v => {
+        const trips = state.sales.filter(s => s.vehicle === v.number);
+        const rev = trips.reduce((a, b) => a + Number(b.total), 0);
+        const exp = state.expenses.filter(e => e.vehicle === v.number).reduce((a, b) => a + Number(b.amount), 0);
+        const profit = rev - exp;
+        const overdue = v.serviceDueDate && v.serviceDueDate < t;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-bold text-slate-900">${v.number}</td>
+            <td class="py-2.5 px-3 text-slate-600">${v.type}</td>
+            <td class="py-2.5 px-3 text-center font-semibold">${trips.length}</td>
+            <td class="py-2.5 px-3 text-right">${fmtINR(rev)}</td>
+            <td class="py-2.5 px-3 text-right text-rose-600">${fmtINR(exp)}</td>
+            <td class="py-2.5 px-3 text-right font-extrabold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtINR(profit)}</td>
+            <td class="py-2.5 px-3 text-center">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${overdue ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}">${v.serviceDueDate || 'N/A'}</span>
+            </td>
+          </tr>`;
+      }).join('');
+
+      document.getElementById('expenses-tbody').innerHTML = state.expenses.map(e => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-3">${e.date}</td>
+          <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[11px]">${e.category}</span></td>
+          <td class="py-2 px-3 text-slate-600">${e.vehicle || 'General'}</td>
+          <td class="py-2 px-3 text-slate-600">${e.desc}</td>
+          <td class="py-2 px-3 text-right font-bold text-rose-600">${fmtINR(e.amount)}</td>
+          <td class="py-2 px-3 text-center">
+            <button onclick="deleteExpense('${e.id}')" class="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 write-action"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </td>
+        </tr>`).join('') || `<tr><td colspan="6" class="text-center py-4 text-slate-400 text-xs">No expenses logged.</td></tr>`;
+    }
+
+    document.getElementById('expense-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const exp = {
+        id: uid('EXP'),
+        date: document.getElementById('exp-date').value,
+        category: document.getElementById('exp-category').value,
+        vehicle: document.getElementById('exp-vehicle').value,
+        amount: Number(document.getElementById('exp-amount').value),
+        desc: document.getElementById('exp-desc').value.trim()
+      };
+      state.expenses.unshift(exp);
+      logAudit('ADD_EXPENSE', `${exp.category} • ${fmtINR(exp.amount)} (${exp.vehicle || 'General'})`);
+      saveState();
+      e.target.reset();
+      document.getElementById('exp-date').value = todayISO();
+      renderAll();
+      showToast('Expense logged.');
+    });
+
+    function deleteExpense(id) {
+      state.expenses = state.expenses.filter(e => e.id !== id);
+      logAudit('DELETE_EXPENSE', `Deleted ${id}`);
+      saveState();
+      renderAll();
+      showToast('Expense removed.');
+    }
+
+    // Collections
+    function renderCollections() {
+      const balances = getCustomerBalances();
+      document.getElementById('customer-balances-tbody').innerHTML = balances.map(b => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-3 font-semibold text-slate-900">${b.customer}</td>
+          <td class="py-2 px-3 text-right">${fmtINR(b.billed)}</td>
+          <td class="py-2 px-3 text-right text-emerald-700">${fmtINR(b.received)}</td>
+          <td class="py-2 px-3 text-right font-bold ${b.balance > 0 ? 'text-rose-600' : 'text-emerald-600'}">${fmtINR(b.balance)}</td>
+        </tr>`).join('') || `<tr><td colspan="4" class="text-center py-4 text-slate-400 text-xs">No customer balances yet.</td></tr>`;
+
+      document.getElementById('collections-tbody').innerHTML = state.collections.map(c => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-3">${c.date}</td>
+          <td class="py-2 px-3 font-semibold">${c.customer}</td>
+          <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-bold">${c.mode}</span></td>
+          <td class="py-2 px-3 text-right font-bold text-emerald-700">${fmtINR(c.amount)}</td>
+          <td class="py-2 px-3 text-center">
+            <button onclick="deleteCollection('${c.id}')" class="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 write-action"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </td>
+        </tr>`).join('') || `<tr><td colspan="5" class="text-center py-4 text-slate-400 text-xs">No receipts logged yet.</td></tr>`;
+    }
+
+    document.getElementById('collection-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const col = {
+        id: uid('COL'),
+        date: document.getElementById('col-date').value,
+        customer: document.getElementById('col-customer').value.trim(),
+        mode: document.getElementById('col-mode').value,
+        amount: Number(document.getElementById('col-amount').value),
+        note: document.getElementById('col-note').value.trim()
+      };
+      state.collections.unshift(col);
+      logAudit('ADD_COLLECTION', `${col.customer} • ${fmtINR(col.amount)} via ${col.mode}`);
+      saveState();
+      e.target.reset();
+      document.getElementById('col-date').value = todayISO();
+      renderAll();
+      showToast('Payment receipt saved.');
+    });
+
+    function deleteCollection(id) {
+      state.collections = state.collections.filter(c => c.id !== id);
+      logAudit('DELETE_COLLECTION', `Deleted ${id}`);
+      saveState();
+      renderAll();
+      showToast('Receipt removed.');
+    }
+
+    // Daily Closing Report
+    function renderDailyReport() {
+      const date = document.getElementById('report-date').value || todayISO();
+      const sales = state.sales.filter(s => s.date === date);
+      const purchases = state.purchases.filter(p => p.date === date);
+      const expenses = state.expenses.filter(e => e.date === date);
+      const collections = state.collections.filter(c => c.date === date);
+
+      const totSales = sales.reduce((a, b) => a + Number(b.total), 0);
+      const totExp = expenses.reduce((a, b) => a + Number(b.amount), 0);
+      const totPurPaid = purchases.reduce((a, b) => a + Number(b.paid), 0);
+      const modes = { Cash: 0, UPI: 0, Bank: 0 };
+      sales.forEach(s => { if (modes[s.payMode] !== undefined) modes[s.payMode] += Number(s.paid); });
+      collections.forEach(c => { if (modes[c.mode] !== undefined) modes[c.mode] += Number(c.amount); });
+      const netCashInHand = modes.Cash - totExp - totPurPaid;
+
+      document.getElementById('daily-report-content').innerHTML = `
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200"><p class="text-[11px] uppercase font-semibold text-slate-500">Day Sales</p><p class="text-lg font-extrabold text-slate-900">${fmtINR(totSales)}</p></div>
+          <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200"><p class="text-[11px] uppercase font-semibold text-emerald-700">Cash / UPI / Bank</p><p class="text-sm font-bold text-emerald-900 mt-1">${fmtINR(modes.Cash)} / ${fmtINR(modes.UPI)} / ${fmtINR(modes.Bank)}</p></div>
+          <div class="p-4 rounded-xl bg-rose-50 border border-rose-200"><p class="text-[11px] uppercase font-semibold text-rose-700">Expenses + Pur. Paid</p><p class="text-lg font-extrabold text-rose-800">${fmtINR(totExp + totPurPaid)}</p></div>
+          <div class="p-4 rounded-xl bg-amber-50 border border-amber-300"><p class="text-[11px] uppercase font-semibold text-amber-800">Net Cash Movement</p><p class="text-lg font-extrabold text-slate-900">${fmtINR(netCashInHand)}</p></div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div class="border border-slate-200 rounded-xl p-4">
+            <h4 class="font-bold text-slate-900 mb-2">Bills Issued (${sales.length})</h4>
+            ${sales.map(s => `<div class="flex justify-between py-1 border-b border-slate-100"><span>${s.id} • ${s.customer} (${fmtNum(s.qty)} ${getMaterialById(s.materialId).unit})</span><span class="font-bold">${fmtINR(s.total)}</span></div>`).join('') || '<p class="text-slate-400">No bills on this date.</p>'}
+          </div>
+          <div class="border border-slate-200 rounded-xl p-4">
+            <h4 class="font-bold text-slate-900 mb-2">Expenses Logged (${expenses.length})</h4>
+            ${expenses.map(e => `<div class="flex justify-between py-1 border-b border-slate-100"><span>${e.category} ${e.vehicle ? '(' + e.vehicle + ')' : ''}</span><span class="font-bold text-rose-600">${fmtINR(e.amount)}</span></div>`).join('') || '<p class="text-slate-400">No expenses on this date.</p>'}
+          </div>
+        </div>
+      `;
+    }
+    document.getElementById('report-date').addEventListener('change', renderDailyReport);
+
+    function printDailyReport() {
+      const date = document.getElementById('report-date').value || todayISO();
+      const area = document.getElementById('print-area');
+      area.innerHTML = `<h2 class="text-xl font-bold mb-1">SK BRICKS — Daily Closing Report</h2><p class="text-xs text-slate-500 mb-4">Date: ${date}</p>` + document.getElementById('daily-report-content').innerHTML;
+      window.print();
+    }
+
+    function exportDailyCSV() {
+      const date = document.getElementById('report-date').value || todayISO();
+      const rows = [['Type', 'ID', 'Date', 'Party/Category', 'Material/Vehicle', 'Qty', 'Unit', 'Total', 'Paid']];
+      state.sales.filter(s => s.date === date).forEach(s => {
+        const m = getMaterialById(s.materialId);
+        rows.push(['SALE', s.id, s.date, s.customer, m.name, s.qty, m.unit, s.total, s.paid]);
+      });
+      state.expenses.filter(e => e.date === date).forEach(e => {
+        rows.push(['EXPENSE', e.id, e.date, e.category, e.vehicle, '', '', e.amount, e.amount]);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `SK_BRICKS_Closing_${date}.csv`;
+      a.click();
+      showToast('CSV exported.');
+    }
+
+    // Masters & Backup
+    function renderMasters() {
+      document.getElementById('master-materials-tbody').innerHTML = state.materials.map((m, i) => `
+        <tr>
+          <td class="py-2 px-2 text-slate-400 font-bold">${i + 1}</td>
+          <td class="py-2 px-2"><input data-idx="${i}" data-field="name" value="${m.name}" class="mat-inp w-40 rounded-lg border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="py-2 px-2"><input data-idx="${i}" data-field="unit" value="${m.unit}" class="mat-inp w-20 rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold" /></td>
+          <td class="py-2 px-2"><input type="number" step="0.01" data-idx="${i}" data-field="costRate" value="${m.costRate}" class="mat-inp w-24 rounded-lg border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="py-2 px-2"><input type="number" step="0.01" data-idx="${i}" data-field="saleRate" value="${m.saleRate}" class="mat-inp w-24 rounded-lg border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="py-2 px-2"><input type="number" step="0.01" data-idx="${i}" data-field="openingStock" value="${m.openingStock}" class="mat-inp w-24 rounded-lg border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="py-2 px-2"><input type="number" step="0.01" data-idx="${i}" data-field="lowAlert" value="${m.lowAlert}" class="mat-inp w-24 rounded-lg border border-slate-300 px-2 py-1 text-xs" /></td>
+        </tr>`).join('');
+
+      document.getElementById('master-vehicles-tbody').innerHTML = state.vehicles.map((v, i) => `
+        <tr>
+          <td class="py-2 px-2 text-slate-400 font-bold">${i + 1}</td>
+          <td class="py-2 px-2"><input data-idx="${i}" data-field="number" value="${v.number}" class="veh-inp w-40 rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold" /></td>
+          <td class="py-2 px-2"><input data-idx="${i}" data-field="type" value="${v.type}" class="veh-inp w-44 rounded-lg border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="py-2 px-2"><input type="date" data-idx="${i}" data-field="serviceDueDate" value="${v.serviceDueDate || ''}" class="veh-inp rounded-lg border border-slate-300 px-2 py-1 text-xs" /></td>
+        </tr>`).join('');
+    }
+
+    function saveMaterialsMaster() {
+      document.querySelectorAll('.mat-inp').forEach(inp => {
+        const i = Number(inp.dataset.idx);
+        const f = inp.dataset.field;
+        state.materials[i][f] = ['costRate', 'saleRate', 'openingStock', 'lowAlert'].includes(f) ? Number(inp.value) : inp.value.trim();
+      });
+      logAudit('UPDATE_MASTERS', 'Updated 6 materials master records');
+      saveState();
+      renderAll();
+      showToast('6 Materials updated across app.');
+    }
+
+    function saveVehiclesMaster() {
+      document.querySelectorAll('.veh-inp').forEach(inp => {
+        const i = Number(inp.dataset.idx);
+        const f = inp.dataset.field;
+        state.vehicles[i][f] = inp.value.trim();
+      });
+      logAudit('UPDATE_VEHICLES', 'Updated 6 vehicles master records');
+      saveState();
+      renderAll();
+      showToast('6 Vehicles updated across app.');
+    }
+
+    function renderAuditLog() {
+      document.getElementById('audit-tbody').innerHTML = state.auditLog.map(a => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-1.5 px-3 text-slate-500 whitespace-nowrap">${a.timestamp}</td>
+          <td class="py-1.5 px-3 font-semibold">${a.role}</td>
+          <td class="py-1.5 px-3"><span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">${a.action}</span></td>
+          <td class="py-1.5 px-3 text-slate-600">${a.details}</td>
+        </tr>`).join('');
+    }
+
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `SK_BRICKS_Backup_${todayISO()}.json`;
+      a.click();
+      showToast('JSON Backup downloaded.');
+    }
+
+    document.getElementById('restore-json-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed.materials || !parsed.vehicles) throw new Error('Invalid backup structure');
+          state = parsed;
+          logAudit('RESTORE_BACKUP', `Restored from ${file.name}`);
+          saveState();
+          renderAll();
+          showToast('Backup restored successfully.');
+        } catch (err) {
+          showToast('Invalid JSON backup file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    function promptResetDemoData() {
+      showConfirm('Reset Demo Data?', 'This will replace all current records with the default SK BRICKS demo data.', () => {
+        state = getDefaultState();
+        saveState();
+        renderAll();
+        showToast('Demo data restored.');
+      });
+    }
+
+    // Initialization
+    window.addEventListener('DOMContentLoaded', () => {
+      const t = todayISO();
+      ['sale-date', 'dmg-date', 'pur-date', 'exp-date', 'col-date', 'report-date'].forEach(id => {
+        document.getElementById(id).value = t;
+      });
+      document.getElementById('header-date').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      renderAll();
+    });
+  </script>
+</body>
+</html>
+```
